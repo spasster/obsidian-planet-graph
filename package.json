@@ -1,0 +1,20 @@
+{
+  "name": "obsidian-planet-graph",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "3d-force-graph": "1.80.3",
+    "esbuild": "0.28.2",
+    "obsidian": "1.14.4",
+    "three": "0.187.0",
+    "three-spritetext": "1.10.0",
+    "typescript": "7.0.2"
+  },
+  "version": "1.0.0",
+  "description": "3D graph view plugin for Obsidian",
+  "license": "MIT"
+}

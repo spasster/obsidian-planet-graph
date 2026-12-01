@@ -1,0 +1,10 @@
+{
+  "id": "planet-graph",
+  "name": "Planet Graph",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "A calm 3D graph of your vault: folders are planets with rings, notes orbit them, and links come alive when you select a note.",
+  "author": "spasster",
+  "authorUrl": "https://github.com/spasster",
+  "isDesktopOnly": true
+}
