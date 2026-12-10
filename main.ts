@@ -6,7 +6,12 @@ import { forceX, forceY, forceZ } from 'd3-force-3d';
 
 const VIEW = 'planet-graph';
 const ROOT = '/';
-const PALETTE = ['#7AA7E0', '#E8A87C', '#6CC4A1', '#D98BB8', '#E9C46A', '#A68BD9', '#E07A8B', '#6EC5C9', '#C9B27C', '#8FB3A0', '#B48EAD', '#9AA5B8'];
+// folder colors ("by folder" mode): calm warm tones, no purple or neon
+const PALETTE = ['#D08A68', '#C7A55A', '#8FA57A', '#7F9AAE', '#B98E86', '#A89B84'];
+// note color by freshness (days since last edit): today is ink, old notes fade towards the background
+const GRAD: [number, string][] = [[0, '#FFFFFF'], [1, '#E6E6E1'], [7, '#B4B4AE'], [30, '#7A7A75'], [120, '#48484B']];
+const GRAD_L: [number, string][] = [[0, '#0E0E10'], [1, '#2A2A30'], [7, '#6A6A70'], [30, '#9E9EA4'], [120, '#C8C8CC']];
+const DAY = 864e5;
 
 const STRINGS = {
   en: {
@@ -14,40 +19,44 @@ const STRINGS = {
     legendToggle: 'Show/hide legend', openNote: 'Open note ↵', notFound: 'Not found',
     next: (i: number, n: number) => `${i} of ${n} · Enter for next`,
     folder: (n: number) => `folder · ${n}`, links: (g: string, n: number) => `${g} · links: ${n}`,
-    root: 'Root', note: 'size = number of links · rings = folders · ⌥-click = only this folder',
+    root: 'Root', note: 'size = number of links · wireframes = folders · ⌥-click = only this folder',
     hint: 'drag to rotate · pinch to zoom · ⇧+drag to pan · click to select, click again or ⌘-click to open · / search · Esc overview',
     sExclude: 'Excluded paths', sExcludeDesc: 'One per line. A folder (e.g. Templates) or a file path (e.g. Private.md). Hidden from the graph.',
     sColors: 'Folder colors', sColorsDesc: 'One per line: Folder: #hex. Other top-level folders get colors automatically.',
     sRotate: 'Auto-rotate', sRotateDesc: 'Slowly rotate the graph until you touch it.',
+    sMode: 'Note color', sModeDesc: 'Freshness: recently edited notes are brighter. Folder: color of the top-level folder.', mFresh: 'Freshness', mFolders: 'Folder',
+    noteFresh: 'brighter = edited more recently · size = links · wireframes = folders · ⌥-click = only this folder',
   },
   ru: {
     title: 'Граф-планеты', open: 'Открыть граф-планеты', search: 'Найти заметку  /', home: 'Общий вид (Esc)',
     legendToggle: 'Показать/скрыть легенду', openNote: 'Открыть заметку ↵', notFound: 'Не найдено',
     next: (i: number, n: number) => `${i} из ${n} · Enter — следующая`,
     folder: (n: number) => `папка · ${n}`, links: (g: string, n: number) => `${g} · связей: ${n}`,
-    root: 'Корень', note: 'размер — число ссылок · кольца — папки · ⌥-клик — только эта папка',
+    root: 'Корень', note: 'размер — число ссылок · каркасы — папки · ⌥-клик — только эта папка',
     hint: 'тянуть — вращать · щипок — зум · ⇧+тянуть — сдвиг · клик — выбрать, ещё клик или ⌘-клик — открыть · / — поиск · Esc — общий вид',
     sExclude: 'Исключения', sExcludeDesc: 'По одному на строку: папка (например, Шаблоны) или путь к файлу (например, Личное.md). В графе не показываются.',
     sColors: 'Цвета папок', sColorsDesc: 'По одному на строку: Папка: #hex. Остальные папки верхнего уровня красятся автоматически.',
     sRotate: 'Автовращение', sRotateDesc: 'Медленно вращать граф, пока его не трогаешь.',
+    sMode: 'Цвет заметок', sModeDesc: 'Свежесть: недавно изменённые ярче. Папка: цвет папки верхнего уровня.', mFresh: 'Свежесть', mFolders: 'Папка',
+    noteFresh: 'ярче — правили недавно · размер — ссылки · каркасы — папки · ⌥-клик — только эта папка',
   },
 };
 const T = moment.locale().startsWith('ru') ? STRINGS.ru : STRINGS.en;
 
-interface Settings { exclude: string; colors: string; autoRotate: boolean; legendOpen: boolean }
-const DEFAULTS: Settings = { exclude: '', colors: '', autoRotate: true, legendOpen: true };
+interface Settings { exclude: string; colors: string; autoRotate: boolean; legendOpen: boolean; colorMode: 'fresh' | 'folders' }
+const DEFAULTS: Settings = { exclude: '', colors: '', autoRotate: true, legendOpen: true, colorMode: 'fresh' };
 
-type N = { id: string; name: string; group: string; color: string; deg: number; folder?: boolean; x?: number; y?: number; z?: number };
+type N = { id: string; name: string; group: string; color: string; deg: number; mtime?: number; folder?: boolean; x?: number; y?: number; z?: number };
 type L = { source: any; target: any; tree?: boolean };
 
 export class PlanetGraphView extends ItemView {
-  G: any; ctr: any; halo: any; raf = 0; rings = new Set<any>();
+  G: any; ctr: any; halo: any; raf = 0; hubs = new Map<string, { frame: any; core: any }>();
   nodes: N[] = []; links: L[] = []; groups: string[] = []; colors = new Map<string, string>();
   byId = new Map<string, N>(); neighbors = new Map<string, Set<string>>();
   hidden = new Set<string>();
   hoverNode: N | null = null; selNode: N | null = null;
   sig = '';
-  theme = { bg: '#1e1e1e', dim: '#2a2a2a', text: '#dddddd', muted: '#999999', link: '#777777', tree: '#333333' };
+  theme = { bg: '#141517', dim: '#222326', text: '#F6F6F3', muted: '#999999', link: '#666666', tree: '#2a2a2a', line: '#9A9A94', hub: '#BDBDB8', sig: '#3DDC84', light: false };
   el: Record<string, HTMLElement> = {};
 
   constructor(leaf: WorkspaceLeaf, public plugin: PlanetGraphPlugin) { super(leaf); }
@@ -85,8 +94,7 @@ export class PlanetGraphView extends ItemView {
     const near = (n: N) => { const f = this.focus(); return !f || n === f || this.neighbors.get(f.id)?.has(n.id); };
     const nid = (x: any) => typeof x === 'object' ? x.id : x;
     const linkNear = (l: L) => { const f = this.focus(); return !f || nid(l.source) === f.id || nid(l.target) === f.id; };
-    const colorOf = (l: L) => this.byId.get(nid(l.source))?.color ?? this.theme.link;
-
+    
     this.readTheme();
     const G = this.G = new (ForceGraph3D as any)(canvas, { controlType: 'orbit' })
       .backgroundColor(this.theme.bg)
@@ -94,15 +102,15 @@ export class PlanetGraphView extends ItemView {
       .nodeLabel((n: N) => n.name)
       .nodeVal((n: N) => this.size(n))
       .nodeRelSize(2.6).nodeOpacity(1).nodeResolution(24)
-      .nodeColor((n: N) => near(n) ? n.color : this.theme.dim)
+      .nodeColor((n: N) => n === this.selNode ? this.theme.sig : near(n) ? this.noteColor(n) : this.theme.dim)
       .linkColor((l: L) => !linkNear(l) ? this.theme.dim : this.focus() ? this.theme.text : l.tree ? this.theme.tree : this.theme.link)
-      .linkOpacity(0.45)
+      .linkOpacity(0.5)
       .linkWidth((l: L) => this.focus() && linkNear(l) ? 0.8 : l.tree ? 0 : 0.4)
       .linkDirectionalParticles((l: L) => this.focus() && linkNear(l) ? 2 : 0)
       .linkDirectionalParticleWidth(1.2).linkDirectionalParticleSpeed(0.005)
-      .linkDirectionalParticleColor(colorOf)
+      .linkDirectionalParticleColor(() => this.theme.text)
       .d3VelocityDecay(0.3).cooldownTicks(300)
-      .nodeThreeObjectExtend(true)
+      .nodeThreeObjectExtend((n: N) => !n.folder)
       .nodeThreeObject((n: N) => this.decor(n))
       .onNodeHover((n: N | null) => { this.hoverNode = n; if (n) this.ctr.autoRotate = false; root.style.cursor = n ? 'pointer' : ''; this.refresh(); })
       .onNodeClick((n: N, e: MouseEvent) => (e.metaKey || e.ctrlKey || n === this.selNode) ? this.openNote(n) : this.select(n))
@@ -128,7 +136,7 @@ export class PlanetGraphView extends ItemView {
     io.observe(root);
     this.register(() => { ro.disconnect(); io.disconnect(); });
 
-    // animations: nodes grow in on open, folder rings spin, a pulse around the selected note
+    // animations: nodes grow in on open, folder frames turn slowly, a pulse around the selected note
     this.halo = new THREE.Mesh(new THREE.RingGeometry(1, 1.08, 64),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
     G.scene().add(this.halo);
@@ -147,14 +155,14 @@ export class PlanetGraphView extends ItemView {
         });
         if (done) growing = false;
       }
-      this.rings.forEach(r => r.rotation.z += 0.004);
+      this.hubs.forEach(h => { h.frame.rotation.y += 0.0025; h.frame.rotation.x += 0.001; });
       const s = this.selNode as any;
       if (s && s.__threeObj) {
         const p = (now % 1800) / 1800;
         this.halo.position.copy(s.__threeObj.position);
         this.halo.quaternion.copy(G.camera().quaternion);
-        this.halo.scale.setScalar(Math.cbrt(this.size(s)) * 2.6 * (1.1 + p * 1.6));
-        this.halo.material.color.set(s.color);
+        this.halo.scale.setScalar(Math.cbrt(this.size(s)) * 2.6 * (s.folder ? 1.8 : 1) * (1.1 + p * 1.6));
+        this.halo.material.color.set(this.theme.sig);
         this.halo.material.opacity = 0.6 * (1 - p);
       } else this.halo.material.opacity = 0;
     };
@@ -193,7 +201,7 @@ export class PlanetGraphView extends ItemView {
     this.registerEvent(this.app.metadataCache.on('resolved', later));
     this.registerEvent(this.app.vault.on('rename', later));
     this.registerEvent(this.app.vault.on('delete', later));
-    this.registerEvent(this.app.workspace.on('css-change', () => { this.readTheme(); G.backgroundColor(this.theme.bg); this.select(this.selNode); }));
+    this.registerEvent(this.app.workspace.on('css-change', () => { this.readTheme(); G.backgroundColor(this.theme.bg); this.rebuild(true); this.select(this.selNode); }));
     requestAnimationFrame(resize);
   }
 
@@ -206,14 +214,24 @@ export class PlanetGraphView extends ItemView {
   readTheme() {
     const css = getComputedStyle(document.body);
     const v = (name: string, fb: string) => css.getPropertyValue(name).trim() || fb;
-    const bg = new THREE.Color(v('--background-primary', '#1e1e1e'));
-    const text = new THREE.Color(v('--text-normal', '#dddddd'));
-    const mix = (k: number) => '#' + bg.clone().lerp(text, k).getHexString();
-    this.theme = { bg: '#' + bg.getHexString(), dim: mix(0.08), text: mix(0.85), muted: mix(0.55), link: mix(0.4), tree: mix(0.12) };
+    const bg = new THREE.Color(v('--background-primary', '#141517')), text = new THREE.Color(v('--text-normal', '#F6F6F3'));
+    // mix background and text in sRGB, as the eye sees it (THREE.Color.lerp works in linear space and comes out lighter)
+    const B = bg.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace), F = text.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
+    const mix = (k: number) => '#' + new THREE.Color().setRGB(B.r + (F.r - B.r) * k, B.g + (F.g - B.g) * k, B.b + (F.b - B.b) * k, THREE.SRGBColorSpace).getHexString();
+    const light = document.body.hasClass('theme-light');
+    this.theme = { bg: '#' + bg.getHexString(), dim: mix(0.1), text: mix(0.92), muted: mix(0.55), link: mix(0.34), tree: mix(light ? 0.16 : 0.13),
+      line: light ? '#0E0E10' : '#9A9A94', hub: mix(0.72), sig: light ? '#14894C' : '#3DDC84', light };
   }
 
   focus() { return this.hoverNode || this.selNode; }
-  size(n: N) { return n.folder ? 5 + Math.min(n.deg, 40) * 0.25 : n.deg === 0 ? 0.6 : 1.2 + Math.min(n.deg, 15) * 0.9; }
+  noteColor(n: N) {
+    if (this.plugin.settings.colorMode === 'folders' || n.mtime === undefined) return n.color;
+    const G = this.theme.light ? GRAD_L : GRAD, d = Math.max(0, (Date.now() - n.mtime) / DAY), i = G.findIndex(([x]) => d < x);
+    if (i === -1) return G[G.length - 1][1]; if (i === 0) return G[0][1];
+    const [a, ca] = G[i - 1], [b, cb] = G[i];
+    return '#' + new THREE.Color(ca).lerp(new THREE.Color(cb), Math.log1p(d - a) / Math.log1p(b - a)).getHexString();
+  }
+  size(n: N) { return n.folder ? 5 + Math.min(n.deg, 40) * 0.25 : n.deg === 0 ? 0.6 : 1 + Math.min(n.deg, 15) * 0.5; }
 
   excluded(path: string) {
     return this.plugin.settings.exclude.split('\n').map(s => s.trim().replace(/^\/+|\/+$/g, '')).filter(Boolean)
@@ -239,7 +257,7 @@ export class PlanetGraphView extends ItemView {
     const put = (n: N) => { const old = prev.get(n.id); nodes.set(n.id, old ? Object.assign(old, n, { deg: 0 }) : n); };
     for (const f of files) {
       const top = f.path.includes('/') ? f.path.split('/')[0] : ROOT;
-      put({ id: f.path, name: f.basename, group: top, color: this.colors.get(top)!, deg: 0 });
+      put({ id: f.path, name: f.basename, group: top, color: this.colors.get(top)!, deg: 0, mtime: f.stat.mtime });
     }
     const links: L[] = [], seen = new Set<string>();
     const resolved = this.app.metadataCache.resolvedLinks;
@@ -271,7 +289,7 @@ export class PlanetGraphView extends ItemView {
 
   rebuild(force = false) {
     const { nodes, links } = this.collect();
-    const sig = nodes.map(n => n.id + n.color).join('|') + '#' + links.map(l => l.source + '>' + l.target).join('|');
+    const sig = nodes.map(n => n.id + n.color + (n.mtime ?? '')).join('|') + '#' + links.map(l => l.source + '>' + l.target).join('|');
     if (sig === this.sig && !force) return;
     this.sig = sig;
     this.nodes = nodes; this.links = links;
@@ -292,7 +310,7 @@ export class PlanetGraphView extends ItemView {
     const groups = this.groups.filter(g => this.nodes.some(n => n.group === g));
     for (const g of groups) {
       const row = legend.createDiv({ attr: { 'data-g': g } });
-      row.createEl('i').style.background = this.colors.get(g)!;
+      row.createEl('i').style.background = this.plugin.settings.colorMode === 'folders' ? this.colors.get(g)! : this.theme.hub;
       row.createSpan({ text: this.groupName(g) });
       row.createSpan({ cls: 'cnt', text: String(this.nodes.filter(n => n.group === g && !n.folder).length) });
       row.onclick = (e) => {
@@ -301,7 +319,7 @@ export class PlanetGraphView extends ItemView {
         this.applyFilter();
       };
     }
-    legend.createDiv({ cls: 'pg-note', text: T.note });
+    legend.createDiv({ cls: 'pg-note', text: this.plugin.settings.colorMode === 'folders' ? T.note : T.noteFresh });
   }
 
   applyFilter() {
@@ -314,24 +332,39 @@ export class PlanetGraphView extends ItemView {
     this.G.graphData({ nodes, links: this.links.filter(l => ids.has(nid(l.source)) && ids.has(nid(l.target))) });
   }
 
-  // folders are planets with a ring; labels on folders, well-linked notes and neighbors of the selection
+  // folders are wireframe planets (as in Recall): a faceted frame around a small core.
+  // Labels on folders, well-linked notes and neighbors of the selection.
   decor(n: N) {
     const s = this.selNode;
     const sel = s && (n === s || this.neighbors.get(s.id)?.has(n.id));
     if (!n.folder && n.deg < 6 && !sel) return null;
     const g = new THREE.Group();
-    const r = Math.cbrt(this.size(n)) * 3;
+    const top = n.folder && !n.id.slice(0, -1).includes('/');
+    const r = Math.cbrt(this.size(n)) * 2.6 * (top ? 1.8 : n.folder ? 1.25 : 1);
+    const font = (v: string, fb: string) => getComputedStyle(document.body).getPropertyValue(v).trim() || fb;
     if (n.folder) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 1.7, 0.12, 6, 96),
-        new THREE.MeshBasicMaterial({ color: n.color, transparent: true, opacity: 0.55 }));
-      ring.rotation.x = Math.PI / 2.3; g.add(ring); this.rings.add(ring);
+      const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(r * (top ? 1.35 : 1.25), top ? 1 : 0)),
+        new THREE.LineBasicMaterial({ color: this.theme.line, transparent: true, opacity: top ? 0.55 : 0.45, depthWrite: false }));
+      frame.rotation.set(n.id.length * 0.37, n.id.length * 0.53, 0);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(r * (top ? 0.42 : 0.5), 16, 12), new THREE.MeshBasicMaterial({ color: this.theme.hub }));
+      const pick = new THREE.Mesh(new THREE.SphereGeometry(r * 1.3, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+      g.add(frame, core, pick); this.hubs.set(n.id, { frame, core }); this.paintHub(n);
     }
-    const t: any = new SpriteText(n.name, n.folder ? 3.6 : 2.4, n.folder ? this.theme.text : this.theme.muted);
-    t.fontFace = getComputedStyle(document.body).getPropertyValue('--font-interface').trim() || 'sans-serif';
-    t.fontWeight = n.folder ? '600' : '500';
+    const t: any = new SpriteText(n.name, top ? 5.5 : n.folder ? 3.6 : 2.4, n.folder ? this.theme.text : this.theme.muted);
+    t.fontFace = n.folder ? font('--font-monospace', 'monospace') : font('--font-interface', 'sans-serif');
+    t.fontWeight = n.folder ? '700' : '500';
     t.material.depthWrite = false;
-    t.position.y = n.folder ? -r * 1.7 - 4 : -r - 3;
+    t.position.y = n.folder ? -r * 1.4 - 4 : -r - 3;
     g.add(t); return g;
+  }
+
+  // folder frame and core follow focus: the selected folder turns signal green, the rest fades to the background
+  paintHub(n: N) {
+    const h = this.hubs.get(n.id); if (!h) return;
+    const f = this.focus(), on = !f || n === f || !!this.neighbors.get(f.id)?.has(n.id), top = !n.id.slice(0, -1).includes('/');
+    h.frame.material.color.set(n === this.selNode ? this.theme.sig : on ? this.theme.line : this.theme.dim);
+    h.frame.material.opacity = on ? (top ? 0.55 : 0.45) : 0.25;
+    h.core.material.color.set(!on ? this.theme.dim : top ? this.theme.text : this.theme.hub);
   }
 
   // the library skips redraws when given the same function, so wrap the accessors anew
@@ -341,6 +374,7 @@ export class PlanetGraphView extends ItemView {
     if (!a.nodeColor) Object.assign(a, { nodeColor: G.nodeColor(), linkColor: G.linkColor(), linkWidth: G.linkWidth(), parts: G.linkDirectionalParticles() });
     G.nodeColor((x: any) => a.nodeColor(x)).linkColor((x: any) => a.linkColor(x))
       .linkWidth((x: any) => a.linkWidth(x)).linkDirectionalParticles((x: any) => a.parts(x));
+    this.nodes.forEach(n => n.folder && this.paintHub(n));
   }
 
   flyTo(n: N, tries = 0) {
@@ -352,7 +386,7 @@ export class PlanetGraphView extends ItemView {
   select(n: N | null) {
     const changed = n !== this.selNode;
     this.selNode = n; this.ctr.autoRotate = false;
-    this.rings.clear();
+    this.hubs.clear();
     this.refresh(); this.G.nodeThreeObject((x: N) => this.decor(x));
     const { card, cName, cGroup, cOpen, cLinks } = this.el;
     if (!n) { card.hide(); return; }
@@ -364,7 +398,12 @@ export class PlanetGraphView extends ItemView {
     [...this.neighbors.get(n.id)!].map(id => this.byId.get(id)!)
       .filter(m => (n.folder || !m.folder) && !this.hidden.has(m.group))
       .sort((a, b) => b.deg - a.deg).slice(0, 60)
-      .forEach(m => { const li = cLinks.createEl('li', { text: m.name }); li.style.color = m.color; li.onclick = () => this.select(m); });
+            .forEach(m => {
+        const li = cLinks.createEl('li');
+        const dot = li.createEl('i'); dot.style.background = m.folder ? this.theme.hub : this.noteColor(m);
+        li.createSpan({ text: m.name }); li.createEl('em', { text: String(m.deg) });
+        li.onclick = () => this.select(m);
+      });
     if (changed) this.flyTo(n);
   }
 
@@ -419,5 +458,8 @@ class PlanetGraphSettings extends PluginSettingTab {
       .addTextArea(t => t.setPlaceholder('Projects: #E07A8B').setValue(this.plugin.settings.colors).onChange(v => { this.plugin.settings.colors = v; save(); }));
     new Setting(containerEl).setName(T.sRotate).setDesc(T.sRotateDesc)
       .addToggle(t => t.setValue(this.plugin.settings.autoRotate).onChange(v => { this.plugin.settings.autoRotate = v; save(); }));
+    new Setting(containerEl).setName(T.sMode).setDesc(T.sModeDesc)
+      .addDropdown(d => d.addOption('fresh', T.mFresh).addOption('folders', T.mFolders).setValue(this.plugin.settings.colorMode)
+        .onChange(v => { this.plugin.settings.colorMode = v as Settings['colorMode']; save(); }));
   }
 }

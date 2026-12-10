@@ -1,28 +1,40 @@
-.planet-graph { position: relative; padding: 0 !important; overflow: hidden; outline: none; background: var(--background-primary); }
+/* Planet Graph in the Recall look: ink on paper, monospace captions, near-square corners. Colors come from the Obsidian theme. */
+.planet-graph { position: relative; padding: 0 !important; overflow: hidden; outline: none; background: var(--background-primary);
+  --pg-mono: var(--font-monospace); --pg-line: color-mix(in srgb, var(--text-normal) 22%, transparent); }
 .planet-graph .pg-canvas { position: absolute; inset: 0; }
 .planet-graph .pg-canvas canvas { display: block; }
-.planet-graph .pg-ui { position: absolute; top: 14px; left: 14px; z-index: 2; width: 240px; color: var(--text-normal);
-  font-size: var(--font-ui-small); }
-.planet-graph .pg-panel { background: color-mix(in srgb, var(--background-secondary) 85%, transparent);
-  border: 1px solid var(--background-modifier-border); border-radius: 12px; box-shadow: var(--shadow-s); backdrop-filter: blur(10px); }
+.planet-graph .pg-ui { position: absolute; top: 16px; left: 16px; z-index: 2; width: 268px; color: var(--text-normal); font: 12.5px/1.4 var(--font-interface); }
+.planet-graph .pg-panel { background: color-mix(in srgb, var(--background-secondary) 88%, transparent); backdrop-filter: blur(8px);
+  border: 1px solid var(--pg-line); border-radius: 8px; box-shadow: none; }
 .planet-graph .pg-row { display: flex; gap: 6px; }
-.planet-graph input.pg-q { flex: 1; min-width: 0; }
-.planet-graph .pg-row button { padding: 0 10px; }
-.planet-graph .pg-qinfo { min-height: 16px; margin: 4px 2px; color: var(--text-muted); }
-.planet-graph .pg-legend { display: grid; gap: 6px; padding: 10px 12px; }
-.planet-graph .pg-legend div[data-g] { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.planet-graph input.pg-q { flex: 1; min-width: 0; height: 28px; padding: 0 9px; border-radius: 3px; border: 1px solid var(--pg-line);
+  background: color-mix(in srgb, var(--background-secondary) 88%, transparent); font: 12px var(--pg-mono); box-shadow: none; }
+.planet-graph input.pg-q:focus { border-color: var(--text-muted); box-shadow: none; }
+.planet-graph .pg-row button { height: 28px; padding: 0 10px; border-radius: 3px; border: 1px solid var(--pg-line); box-shadow: none;
+  background: color-mix(in srgb, var(--background-secondary) 88%, transparent); color: var(--text-muted); font: 12px var(--pg-mono); }
+.planet-graph .pg-row button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.planet-graph .pg-qinfo { min-height: 16px; margin: 4px 2px; color: var(--text-faint); font: 11px var(--pg-mono); }
+.planet-graph .pg-legend { display: grid; gap: 5px; padding: 9px 12px; animation: pgIn .3s ease both; }
+.planet-graph .pg-legend div[data-g] { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; transition: opacity .2s; }
+.planet-graph .pg-legend div[data-g]:hover span:first-of-type { text-decoration: underline; }
 .planet-graph .pg-legend div.off { opacity: .3; }
-.planet-graph .pg-legend i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.planet-graph .pg-legend .cnt { color: var(--text-faint); margin-left: auto; }
-.planet-graph .pg-note { color: var(--text-faint); font-size: var(--font-ui-smaller); margin-top: 4px; }
-.planet-graph .pg-card { margin-top: 10px; padding: 10px 12px; max-height: 40vh; overflow: auto; }
-.planet-graph .pg-card b { display: block; font-size: var(--font-ui-medium); }
-.planet-graph .pg-card small { color: var(--text-muted); }
-.planet-graph .pg-card ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
-.planet-graph .pg-card li { cursor: pointer; }
-.planet-graph .pg-card li:hover { text-decoration: underline; }
-.planet-graph .pg-open { margin-top: 8px; width: 100%; }
-.planet-graph .pg-hint { position: absolute; bottom: 10px; left: 14px; right: 14px; z-index: 2; color: var(--text-faint);
-  font-size: var(--font-ui-smaller); pointer-events: none; }
-.planet-graph .scene-tooltip { font-family: var(--font-interface) !important; color: var(--text-normal) !important;
-  background: var(--background-secondary); padding: 3px 8px; border-radius: 6px; }
+.planet-graph .pg-legend i, .planet-graph .pg-card li i { width: 7px; height: 7px; border-radius: 50%; flex: none; outline: 1px solid var(--pg-line); }
+.planet-graph .pg-legend .cnt { color: var(--text-faint); margin-left: auto; font: 11px var(--pg-mono); }
+.planet-graph .pg-note { color: var(--text-faint); font-size: 11px; margin-top: 4px; }
+.planet-graph .pg-card { margin-top: 8px; padding: 10px 12px; max-height: 45vh; overflow: auto; animation: pgIn .3s ease both; }
+.planet-graph .pg-card b { display: block; font-size: 13.5px; font-weight: 600; }
+.planet-graph .pg-card small { display: block; color: var(--text-faint); font: 11px var(--pg-mono); margin-top: 2px; }
+.planet-graph .pg-card ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; }
+.planet-graph .pg-card li { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.planet-graph .pg-card li i { align-self: center; }
+.planet-graph .pg-card li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planet-graph .pg-card li em { font: 10.5px var(--pg-mono); font-style: normal; color: var(--text-faint); flex: none; }
+.planet-graph .pg-card li:hover span { text-decoration: underline; }
+.planet-graph .pg-open { display: block; width: 100%; margin-top: 8px; height: auto; padding: 5px 8px; border: 1px solid var(--pg-line); background: none;
+  box-shadow: none; color: var(--text-normal); border-radius: 6px; font: 12.5px var(--font-interface); }
+.planet-graph .pg-open:hover { background: var(--background-modifier-hover); }
+.planet-graph .pg-hint { position: absolute; bottom: 12px; left: 16px; right: 16px; z-index: 2; color: var(--text-faint); font: 11px var(--font-interface); pointer-events: none; }
+.planet-graph .scene-tooltip { font: 12px/1.35 var(--font-interface) !important; color: var(--text-normal) !important;
+  background: var(--background-secondary); border: 1px solid var(--pg-line); padding: 4px 8px; border-radius: 6px; }
+@keyframes pgIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .planet-graph .pg-legend, .planet-graph .pg-card { animation: none; } }
